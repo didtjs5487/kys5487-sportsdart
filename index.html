@@ -333,6 +333,13 @@
   .bdRow span{flex:1; color:var(--sub)} .bdRow small{font-weight:800; color:var(--pri)} .bdRow.off{opacity:.6} .bdRow.off small{color:var(--sub)}
   .bdSel{width:100%; min-height:52px; font-size:17px; border-radius:10px; padding:0 10px}
   .absBtn.bdOn{background:var(--pri); color:#fff; border-color:var(--pri)}
+  .absBtn.ap-a{background:#C62F3B; color:#fff; border-color:#C62F3B} .absBtn.ap-b{background:#1F2933; color:#fff; border-color:#1F2933} .absBtn.ap-c{background:#1F5FBF; color:#fff; border-color:#1F5FBF} .absBtn.ap-d{background:#1F7A45; color:#fff; border-color:#1F7A45} .absBtn.ap-e{background:#9A5200; color:#fff; border-color:#9A5200}
+  .absBtn.ap-a small, .absBtn.ap-b small, .absBtn.ap-c small, .absBtn.ap-d small, .absBtn.ap-e small{color:#fff; opacity:1; font-size:16px; font-weight:800}
+  .apWide{width:100%; min-height:52px} .apSeg{margin-bottom:6px} .apSeg button{min-height:50px}
+  .apSides{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:0 0 10px}
+  .apSide{display:flex; flex-direction:column; align-items:flex-start; gap:2px; min-height:64px; padding:8px 12px; border:3px solid var(--line2); border-radius:12px; background:var(--panel); color:var(--ink); font-size:17px; font-weight:800; text-align:left; cursor:pointer}
+  .apSide small{font-size:16px; font-weight:600; color:var(--sub)} .apSide.s-a.on{border-color:#C62F3B} .apSide.s-b.on{border-color:#1F2933} .apSide.s-c.on{border-color:#1F5FBF} .apSide.s-d.on{border-color:#1F7A45} .apSide.s-e.on{border-color:#9A5200}
+  .note.apWarn{background:#FFF1D6; color:#7A4300; font-size:17px; line-height:1.6}
   .clsBar{display:flex; gap:8px; align-items:center; margin:0 0 10px}
   .clsChips{flex:1; display:flex; flex-wrap:wrap; gap:6px}
   .clsChips button{min-height:48px; min-width:58px; padding:0 14px; border:1.5px solid var(--line2); border-radius:999px; background:var(--panel); font-size:19px; font-weight:800; color:var(--sub)}
@@ -1457,6 +1464,7 @@ function makeGroups(cls, stage, method) {
     gs.forEach(g => out.push({ m: g.map(sidOf), tag }));
   });
   applyBuddies(cls, out);
+  applyApart(cls, out);
   return out;
 }
 /* 🤝 함께할 친구 — 아직 반 친구들과 어색한 학생에게 편한 친구를 5명까지 정해 두면, 편성할 때마다 그중 1명이(지난번과 다른 친구 먼저)
@@ -1468,7 +1476,8 @@ function applyBuddies(cls, out) {
   const gOf = s => out.find(g => g.m.includes(s));
   shuffle(Object.keys(B)).forEach(a => {
     const b = B[a] || {}; if (b.off || !gOf(a) || lock.has(a)) return;
-    let cand = Object.keys(b.f || {}).filter(f => f !== a && gOf(f) && !lock.has(f));
+    const apart = apartPairs(cls);
+    let cand = Object.keys(b.f || {}).filter(f => f !== a && gOf(f) && !lock.has(f) && !apart.has(apKey(a, f)));
     if (!cand.length) return;
     if (cand.length > 1 && cand.includes(b.last)) cand = cand.filter(f => f !== b.last);
     const f = shuffle(cand)[0], gA = gOf(a), gF = gOf(f);
@@ -1497,6 +1506,91 @@ function buddyBox(cls) {
       <div class="row" style="margin-top:10px"><button class="switch ${b.off ? "" : "on"}" data-act="bdOff"><span>${b.off ? "꺼짐 — 완전 랜덤" : "켜짐 — 친구 1명과 같은 다트"}</span><i></i></button></div>
       <div class="row" style="margin-top:10px"><button class="btn pri" data-act="bdDone">완료</button><span class="sp"></span><button class="btn danger" data-act="bdDel">설정 지우기</button></div>`;
   }
+  return h + `</div>`;
+}
+/* 🚫 떨어뜨릴 친구 — 서로 불편한 학생이 같은 조가 되지 않게 (개인↔개인, 그룹↔개인, 다수↔다수, 편 3개 이상) (2026-12-11)
+   classes/{반}/apart/{id} = { a:{sid:1}, b:{sid:1}, c…e(편), all:true(고른 학생 모두 서로 떨어뜨리기), off:true(잠시 끔) }
+   다른 편끼리는 같은 조가 안 되고, 같은 편끼리는 괜찮다. 설정은 여러 개 만들 수 있다.
+   선생님만 읽고 쓴다(서버 규칙에 학생 읽기가 없다). 함께할 친구와 겹치면 떨어뜨리기가 먼저 */
+const apartOf = cls => (C(cls) || {}).apart || {};
+const apKey = (x, y) => x < y ? x + "|" + y : y + "|" + x;
+const AP_SIDES = ["a", "b", "c", "d", "e"];
+const apSidesOf = r => AP_SIDES.map(k => Object.keys((r || {})[k] || {}));
+function apartPairs(cls) {
+  const P = new Set();
+  Object.values(apartOf(cls)).forEach(r => {
+    if (!r || r.off) return;
+    const sides = apSidesOf(r);
+    if (r.all) { const m = [...new Set(sides.flat())]; m.forEach((x, i) => m.slice(i + 1).forEach(y => P.add(apKey(x, y)))); }
+    else sides.forEach((one, i) => sides.slice(i + 1).forEach(two => one.forEach(x => two.forEach(y => { if (x !== y) P.add(apKey(x, y)); }))));
+  });
+  return P;
+}
+/* 같은 조가 되어 버린 '떨어뜨릴' 짝 */
+function apartClashes(gs, P) {
+  const out = [];
+  gs.forEach((g, gi) => g.m.forEach((x, i) => g.m.slice(i + 1).forEach(y => { if (P.has(apKey(x, y))) out.push({ gi, x, y }); })));
+  return out;
+}
+/* 조 인원은 그대로 두고 두 사람씩 자리를 맞바꿔 떨어뜨린다. 편성 방식(시드·순위)이 덜 흐트러지게 가까운 자리부터 바꾼다.
+   도저히 다 못 떨어뜨리면 가장 적게 겹치는 편성을 남기고, 화면에 알려 준다 */
+function applyApart(cls, out) {
+  const P = apartPairs(cls); if (!P.size || out.length < 2) return;
+  const seed = new Set(roster(cls).filter(s => s.seed).map(sidOf));
+  const count = gs => apartClashes(gs, P).length;
+  const clone = gs => gs.map(g => ({ ...g, m: g.m.slice() }));
+  let best = clone(out), bestN = count(best);
+  for (let t = 0; t < 30 && bestN > 0; t++) {
+    const cur = clone(out);
+    if (t >= 5) { const mix = shuffle(cur.flatMap(g => g.m)); let k = 0; cur.forEach(g => { g.m = g.m.map(() => mix[k++]); }); }   // 몇 번 해도 안 되면 새로 섞어서 다시
+    let n = count(cur);
+    for (let step = 0; step < 30 && n > 0; step++) {
+      const bad = new Set(apartClashes(cur, P).flatMap(c => [c.x, c.y]));
+      let pick = null;
+      cur.forEach((g1, i) => g1.m.forEach((x, xi) => {
+        if (!bad.has(x)) return;
+        cur.forEach((g2, j) => {
+          if (i === j) return;
+          g2.m.forEach((y, yi) => {
+            g1.m[xi] = y; g2.m[yi] = x; const after = count(cur); g1.m[xi] = x; g2.m[yi] = y;
+            if (after >= n) return;
+            const score = after * 1000 + (seed.has(x) === seed.has(y) ? 0 : 100) + Math.abs(i - j) + Math.random();
+            if (!pick || score < pick.score) pick = { score, i, j, xi, yi, after };
+          });
+        });
+      }));
+      if (!pick) break;
+      const x = cur[pick.i].m[pick.xi]; cur[pick.i].m[pick.xi] = cur[pick.j].m[pick.yi]; cur[pick.j].m[pick.yi] = x; n = pick.after;
+    }
+    if (n < bestN) { best = cur; bestN = n; }
+  }
+  best.forEach((g, i) => { out[i].m = g.m; });
+}
+function apartBox(cls) {
+  const R = apartOf(cls), sm = stuMap(cls), nm = s => esc((sm[s] || {}).name || "?");
+  const ids = Object.keys(R).sort(), id = ui.apCls === cls ? ui.apId : null;
+  const names = o => Object.keys(o || {}).filter(s => sm[s]).map(nm).join(" · ");
+  let h = `<div class="bdBox"><div class="bdTitle">🚫 떨어뜨릴 친구 ${ids.length ? `<small>${ids.length}개</small>` : ""}</div>`;
+  if (!id) {
+    h += `<p class="hint keep" style="margin-top:0">서로 불편한 학생은 <b>같은 조가 되지 않게</b></p>`;
+    h += ids.map(k => { const r = R[k] || {}, parts = AP_SIDES.map(x => names(r[x])).filter(Boolean);
+      return `<button class="bdRow ${r.off ? "off" : ""}" data-act="apEdit" data-v="${esc(k)}"><span>${r.all ? `${parts.join(" · ") || "?"} <b>(서로 모두)</b>` : parts.join(" <b>✕</b> ") || "?"}</span><small>${r.off ? "꺼짐" : "켜짐"}</small></button>`; }).join("");
+    return h + `<button class="btn apWide" data-act="apNew">＋ 새로 만들기</button></div>`;
+  }
+  const r = R[id] || {}, side = r.all ? "a" : ui.apSide || "a";
+  const cnt = x => Object.keys(r[x] || {}).filter(s => sm[s]).length;
+  // 보여 줄 편 수: 기본 2, 학생이 있는 편이나 [편 추가]로 늘린 만큼
+  const used = AP_SIDES.reduce((n, x, i) => cnt(x) ? i + 1 : n, 0), nSide = Math.min(AP_SIDES.length, Math.max(2, used, ui.apN || 2));
+  h += `<div class="segc apSeg"><button class="${r.all ? "" : "on"}" data-act="apMode" data-v="0">편 나누기</button><button class="${r.all ? "on" : ""}" data-act="apMode" data-v="1">서로 모두</button></div>`;
+  h += r.all
+    ? `<p class="hint keep">고른 학생은 <b>모두 서로 다른 조</b>가 돼요. (${cnt("a")}명)</p>`
+    : `<p class="hint keep"><b>편을 누르고</b> 그 편 학생을 고르세요. <b>다른 편끼리</b>는 같은 조가 안 돼요.</p>
+      <div class="apSides">${AP_SIDES.slice(0, nSide).map((x, i) => `<button class="apSide s-${x} ${side === x ? "on" : ""}" data-act="apSide" data-v="${x}">${i + 1}편 · ${cnt(x)}명<small>${names(r[x]) || "누른 뒤 고르기"}</small></button>`).join("")}</div>
+      ${nSide < AP_SIDES.length ? `<button class="btn sm apWide" data-act="apMore" data-v="${nSide + 1}" style="margin-bottom:10px">＋ 편 추가 (${nSide + 1}편)</button>` : ""}`;
+  h += `<div class="absGrid">${roster(cls).map(st => { const s = sidOf(st), k = AP_SIDES.findIndex(x => (r[x] || {})[s]), on = k >= 0;
+    return `<button class="absBtn ${on ? "ap-" + AP_SIDES[k] : ""}" data-act="apPick" data-v="${s}" aria-pressed="${on}">${esc(st.no)}. ${esc(st.name)}${on ? `<small>${r.all ? "선택" : k + 1 + "편"}</small>` : ""}</button>`; }).join("")}</div>
+    <div class="row" style="margin-top:10px"><button class="switch ${r.off ? "" : "on"}" data-act="apOff"><span>${r.off ? "꺼짐 — 지금은 안 지켜요" : "켜짐 — 같은 조가 안 돼요"}</span><i></i></button></div>
+    <div class="row" style="margin-top:10px"><button class="btn pri" data-act="apDone">완료</button><span class="sp"></span><button class="btn danger" data-act="apDel">지우기</button></div>`;
   return h + `</div>`;
 }
 const SHORT_M = { seed: "시드", random: "랜덤", no: "번호순", grank: "조 순위", rank: "전체 순위" };
@@ -1679,6 +1773,7 @@ function scGroups() {
       ${boardPicker(cls)}
       <div class="prow2"><span class="plbl">편성</span><div class="segc">${opts.map(k => `<button class="${ui.method[st] === k ? "on" : ""}" data-act="method" data-v="${k}">${SHORT_M[k]}</button>`).join("")}</div></div>
       ${buddyBox(cls)}
+      ${apartBox(cls)}
       <button class="switch ${fitOn() ? "on" : ""}" data-act="fit" data-v="${fitOn() ? 0 : 1}"><span>다트가 모자라면 5명 조</span><i></i></button>
       <button class="switch ${refSwapOn() ? "on" : ""}" data-act="refSwap"><span>조가 다트보다 많으면 심판 교대<br><small>1차 절반 경기·짝 조 심판, 2차는 바꿔서</small></span><i></i></button>
       ${gs.length ? `<div class="acts3"><button class="btn soft" data-act="resetRound">이 라운드 리셋</button></div>` : ""}
@@ -1743,6 +1838,8 @@ function groupBlock(c, st, r, head) {
     : `<div class="row noprint" style="margin-bottom:8px"><b>${STAGES[st].mark}${r}R · ${n}개 조 · ${gs.reduce((a, g) => a + g.m.length, 0)}명</b><span class="sp"></span><button class="btn sm" data-act="addGrp" ${ctx}>＋ 조</button></div>`;
   const wait = n - boardsOf(c).length;
   if (wait > 0) h += swapOn(c, n) ? `<div class="note">🔁 <b>심판 교대</b> · 1차 ${useN(c, n)}개 조 경기, 2차는 바꿔요</div>` : `<div class="note">다트(${boardsOf(c).length}대)보다 조(${n}개)가 많아 <b>${wait}개 조는 2차 경기</b>예요.</div>`;
+  const clash = VIEW ? [] : apartClashes(gs, apartPairs(c));
+  if (clash.length) h += `<div class="note apWarn noprint">⚠ <b>확인할 조가 있어요</b><br>${clash.slice(0, 6).map(k => `${boardOf(c, k.gi, n)}번: ${esc((sm[k.x] || {}).name || "?")} · ${esc((sm[k.y] || {}).name || "?")}`).join("<br>")}<br>이름 두 개를 차례로 눌러 자리를 바꿔 주세요.</div>`;
   if (ui.sel && ui.selC === c) { const x = sm[ui.sel] || { name: "?" };
     h += `<div class="selBar noprint"><b>✋ ${esc(x.name)}</b><span class="selHint">바꿀 <b>다른 조 학생 이름</b>을 누르세요</span><span class="sp"></span><button class="btn sm danger" data-act="selAbs">${isAbs(c, ui.sel) ? "출석" : "결석"}</button><button class="btn sm ghost" data-act="selCancel">취소</button></div>`; }
   h += `<div class="glist ${Date.now() - (ui.freshAt || 0) < 1200 ? "fresh" : ""}">${gs.map((g, gi) => `<div class="growW"><div class="grow"><span class="gno ${st}">${boardOf(c, gi, n)}</span>${charImg(boardOf(c, gi, n), "gch")}${wv > 1 ? `<small>${waveOf(c, gi, n)}차</small>` : ""}<span class="gnames">${g.m.map(s2 => `<span class="gnc ${ui.sel === s2 && ui.selC === c ? "sel" : ""} ${isAbs(c, s2) ? "abs" : ""}" data-act="pick" data-v="${s2}" ${ctx}>${esc((sm[s2] || {}).name || "?")}</span>`).join("") || "비어 있음"}</span></div>${!g.m.length ? `<button class="btn sm ghost" data-act="delGrp" data-v="${gi}" ${ctx}>빈 조 지우기</button>` : ""}</div>`).join("")}</div>`;
@@ -2307,7 +2404,7 @@ function rulesTable() {
 
 /* ⚙ 설정 */
 /* 앱 버전 — 배포할 때마다 sw.js 의 CACHE 와 같은 번호로 올린다(설정 탭 맨 아래에 보여 준다) */
-const APP_VER = "v134";
+const APP_VER = "v135";
 async function updVer() {
   const el = $("swVer"); if (!el) return;
   try {
@@ -2554,6 +2651,31 @@ document.addEventListener("click", e => {
     case "pickCls": ui.pickCls = v; ui.liveSeen = ""; ui.boardKey = ""; applyOpen(); render(); break;
     case "bdEdit": ui.bdA = v; ui.open.setup = true; render(); break;
     case "bdDone": ui.bdA = null; render(); break;
+    case "apNew": ui.apCls = cls; ui.apId = "k" + Date.now().toString(36); ui.apSide = "a"; ui.apN = 2; ui.open.setup = true; render(); break;
+    case "apEdit": ui.apCls = cls; ui.apId = v; ui.apSide = "a"; ui.apN = 2; ui.open.setup = true; render(); break;
+    case "apSide": ui.apSide = v; render(); break;
+    case "apMore": ui.apN = +v; ui.apSide = AP_SIDES[+v - 1]; render(); break;
+    case "apPick": {
+      const r = apartOf(cls)[ui.apId] || {}, side = r.all ? "a" : ui.apSide || "a", next = { ...r };
+      const had = !!(r[side] || {})[v];
+      AP_SIDES.forEach(x => { const o = { ...(r[x] || {}) }; delete o[v]; if (x === side && !had) o[v] = 1; next[x] = o; });
+      put(P(cls, "apart", ui.apId), next); break;
+    }
+    case "apMode": {
+      const r = apartOf(cls)[ui.apId] || {}, all = v === "1", next = { ...r, all: all || null };
+      if (all) { next.a = Object.assign({}, ...AP_SIDES.map(x => r[x] || {})); AP_SIDES.slice(1).forEach(x => { next[x] = {}; }); }
+      ui.apSide = "a"; put(P(cls, "apart", ui.apId), next); break;
+    }
+    case "apOff": put(P(cls, "apart", ui.apId, "off"), (apartOf(cls)[ui.apId] || {}).off ? null : true); break;
+    case "apDone": {
+      const r = apartOf(cls)[ui.apId], sides = apSidesOf(r), total = sides.flat().length, filled = sides.filter(x => x.length).length;
+      if (r && !total) put(P(cls, "apart", ui.apId), null, true);
+      else if (r && (r.all ? total < 2 : filled < 2)) { toast(r.all ? "두 명 이상 골라 주세요" : "두 편 이상에 학생을 골라 주세요"); break; }
+      ui.apId = null; render(); break;
+    }
+    case "apDel":
+      if (!confirm("이 '떨어뜨릴 친구' 설정을 지울까요?")) return;
+      put(P(cls, "apart", ui.apId), null, true); ui.apId = null; render(); break;
     case "bdF": {
       const a = ui.bdA, fs = (buddiesOf(cls)[a] || {}).f || {};
       if (!fs[v] && Object.keys(fs).length >= 5) { toast("친구는 5명까지 정할 수 있어요"); return; }
